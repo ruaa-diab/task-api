@@ -1,12 +1,15 @@
+from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, StrictBool
 
 app = FastAPI(
+    docs_url=None,  # /docs is defined below so it can load the pink theme
     title="Task API",
     version="1.0",
     description="A small to-do list API with full CRUD on an in-memory list. "
@@ -191,3 +194,13 @@ def custom_openapi():
 
 
 app.openapi = custom_openapi
+
+
+THEME_CSS = (Path(__file__).parent / "swagger_theme.css").read_text()
+
+
+@app.get("/docs", include_in_schema=False)
+def docs():
+    page = get_swagger_ui_html(openapi_url=app.openapi_url, title="Task API docs")
+    html = page.body.decode().replace("</head>", f"<style>{THEME_CSS}</style></head>")
+    return HTMLResponse(html)

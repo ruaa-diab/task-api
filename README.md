@@ -1,12 +1,16 @@
 # Task API
 
-A small to-do list REST API built with **Python** and **FastAPI**. It supports full CRUD (create, read, update, delete) on tasks stored in an in-memory list, returns proper HTTP status codes with JSON error messages, and documents itself with Swagger UI.
+![Python](https://img.shields.io/badge/Python-3.10+-9d4edd?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.165-e0559b?logo=fastapi&logoColor=white)
+![Storage](https://img.shields.io/badge/storage-in--memory-7b2cbf)
 
-Built for the FlyRank AI Internship, Backend AI Engineering track (W2 · A1, *Build your first CRUD API*).
+A small to-do list API I built with FastAPI. You can create, read, update and delete tasks, and everything lives in a Python list, so it all disappears when the server stops. That part is on purpose. Databases come next week.
 
-![Swagger UI overview](docs/swagger-overview.png)
+This is my W2 assignment for the FlyRank AI Internship (Backend AI Engineering track).
 
-## Run it
+![Swagger UI](docs/swagger-overview.png)
+
+## Running it
 
 You need Python 3.10 or newer.
 
@@ -14,52 +18,32 @@ You need Python 3.10 or newer.
 git clone https://github.com/ruaa-diab/task-api.git
 cd task-api
 python -m venv venv
-# Windows:      venv\Scripts\activate
-# macOS/Linux:  source venv/bin/activate
+venv\Scripts\activate          # on Mac/Linux: source venv/bin/activate
 pip install -r requirements.txt
-```
-
-Then start the server with one command:
-
-```bash
 uvicorn main:app --reload
 ```
 
-- API: http://localhost:8000
-- Swagger UI: http://localhost:8000/docs
+The last line is the one that starts the server. After that the API is at http://localhost:8000 and the docs are at http://localhost:8000/docs.
 
 ## Endpoints
 
 | Method | Path | What it does | Success | Errors |
 |---|---|---|---|---|
 | GET | `/` | Describes the API | 200 | |
-| GET | `/health` | Checks the server is alive | 200 | |
-| GET | `/tasks` | Lists tasks (optional filter, search, pagination) | 200 | 400 bad query |
-| GET | `/tasks/{id}` | Gets one task | 200 | 404 unknown id |
-| POST | `/tasks` | Creates a task, `done` starts as `false` | 201 | 400 missing/empty title |
-| PUT | `/tasks/{id}` | Updates `title` and/or `done` | 200 | 400 invalid body, 404 unknown id |
-| DELETE | `/tasks/{id}` | Deletes a task (empty body) | 204 | 404 unknown id |
+| GET | `/health` | Says the server is alive | 200 | |
+| GET | `/tasks` | Lists tasks | 200 | 400 |
+| GET | `/tasks/{id}` | Gets one task | 200 | 404 |
+| POST | `/tasks` | Creates a task | 201 | 400 |
+| PUT | `/tasks/{id}` | Changes the title, done, or both | 200 | 400, 404 |
+| DELETE | `/tasks/{id}` | Deletes a task | 204 | 404 |
 | GET | `/stats` | Counts total, done and open tasks | 200 | |
-| POST | `/reset` | Restores the 3 example tasks | 200 | |
+| POST | `/reset` | Puts the 3 example tasks back | 200 | |
 
-A task looks like this:
+A task is just `{ "id": 1, "title": "Buy milk", "done": false }`. Errors always come back as JSON with one field, like `{ "error": "Task 99 not found" }`.
 
-```json
-{ "id": 1, "title": "Buy milk", "done": false }
-```
+`GET /tasks` also takes a few optional query parameters. `?done=true` shows only finished tasks, `?search=milk` matches part of the title (case doesn't matter), and `?limit=2&offset=2` gives you the second page of two.
 
-Every error is JSON with one `error` field, for example `{ "error": "Task 99 not found" }`.
-
-### Query parameters on `GET /tasks`
-
-| Parameter | Example | Meaning |
-|---|---|---|
-| `done` | `/tasks?done=true` | Only finished (`true`) or open (`false`) tasks |
-| `search` | `/tasks?search=milk` | Tasks whose title contains the text (case-insensitive) |
-| `limit` | `/tasks?limit=2` | Return at most this many tasks |
-| `offset` | `/tasks?limit=2&offset=2` | Skip this many tasks first |
-
-## Example: `curl -i`
+## What a request looks like
 
 ```
 $ curl -i -X POST http://localhost:8000/tasks -H "Content-Type: application/json" -d '{"title":"Buy milk"}'
@@ -73,36 +57,39 @@ content-type: application/json
 {"id":4,"title":"Buy milk","done":false}
 ```
 
-On Windows PowerShell, use `curl.exe` instead of `curl`.
+If you're on Windows PowerShell, type `curl.exe`, because plain `curl` there is a different command.
 
-## Full CRUD cycle in Swagger UI
+Here's the same kind of thing from Swagger UI. I marked task 4 as done with "Try it out" and got a 200 back with the updated task:
 
-Open http://localhost:8000/docs, click an endpoint, then **Try it out** and **Execute**. Below, a task is marked done with `PUT /tasks/4` and the server answers `200` with the updated task.
+![Try it out in Swagger UI](docs/swagger-try-it-out.png)
 
-![Swagger UI Try it out](docs/swagger-try-it-out.png)
+## Choices I made
 
-## Design decisions
+FastAPI rejects bad input with a 422 and a long list of details by default. The assignment wanted a 400 with a short message, so I added an exception handler that turns those errors into `{ "error": "..." }` with status 400. I also removed the 422 from the generated docs, since the API never actually sends it.
 
-- **400 instead of 422.** FastAPI rejects bad input with `422` and a long `detail` list by default. The assignment asks for `400` with a short JSON message, so a custom exception handler translates validation errors (missing fields, wrong types, invalid JSON) into `{ "error": "..." }` with status `400`. The OpenAPI docs are adjusted so Swagger UI shows `400`, not a `422` that never happens.
-- **Whitespace titles are rejected.** `"   "` counts as empty, so it returns `400`.
-- **`done` must be a real boolean.** `"done": "yes"` returns `400` instead of being silently converted.
-- **IDs are never reused.** A counter hands out IDs, so deleting task 4 and creating a new one gives id 5, not 4 again. A client holding an old id can never accidentally get a different task.
-- **`PUT` needs at least one field.** `{}` returns `400` because an update that changes nothing is almost always a client mistake.
+A title made of only spaces counts as empty and gets a 400. Same for `"done": "yes"`: it has to be a real `true` or `false`, otherwise it's rejected instead of being quietly converted.
 
-## The mortality experiment
+IDs never get reused. If you delete task 4 and create a new one, it gets 5. That way someone holding an old ID can't end up looking at a different task by accident.
 
-I created two tasks (5 tasks in total), restarted the server, and called `GET /tasks` again: only the 3 example tasks came back and the new ones were gone. The tasks lived in a Python list in the server's memory, so when the process stopped, the list was wiped and rebuilt from the seed data on startup. Keeping data across restarts needs a database, which is next week's topic.
+A `PUT` with an empty body (`{}`) returns 400. An update that changes nothing is almost always a mistake on the client side.
 
-## Why real APIs don't return "everything"
+I also gave the Swagger page a pink and purple theme (`swagger_theme.css`), because the default one is a bit boring.
 
-`GET /tasks` without `limit` returns the whole list, which is fine for a handful of tasks. A real table can hold millions of rows: returning all of them at once would be slow, use a lot of memory on the server and the client, and send data the user will never look at. Pagination (`limit` and `offset`) lets the client ask for one page at a time.
+## What happens when you restart
 
-## Project structure
+I added two tasks, so there were 5, then restarted the server and asked for the list again. Only the original 3 came back. The tasks were sitting in a Python list in memory, and when the process stopped that list went with it. On startup the code rebuilds it from the 3 example tasks, and nothing I added survives.
+
+## Why `limit` and `offset` exist
+
+With 5 tasks, returning everything is fine. With a few million rows it would take ages to send, and most of it would never get looked at. Pagination lets the client ask for one page at a time.
+
+## Files
 
 ```
 task-api/
-├── main.py            # the whole API
-├── requirements.txt   # fastapi, uvicorn
-├── docs/              # Swagger screenshots used in this README
+├── main.py              the whole API
+├── swagger_theme.css    pink/purple styling for /docs
+├── requirements.txt     fastapi and uvicorn
+├── docs/                screenshots used here
 └── README.md
 ```

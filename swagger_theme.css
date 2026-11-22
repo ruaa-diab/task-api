@@ -1,0 +1,33 @@
+/* Pink and purple theme for the Swagger UI page at /docs */
+body { background: #fdf4fb; }
+.swagger-ui { color: #3b1f4a; }
+.swagger-ui .info .title { color: #7b2cbf; }
+.swagger-ui .info .title small { background: #c2185b; }
+.swagger-ui .info .title small.version-stamp { background: #9d4edd; }
+.swagger-ui .info a, .swagger-ui a.nostyle { color: #c2185b; }
+.swagger-ui .opblock-tag { color: #5a189a; border-bottom-color: #e0c3f5; }
+.swagger-ui .scheme-container { background: #f6e8fb; box-shadow: none; }
+
+/* one shade per HTTP method so they stay easy to tell apart */
+.swagger-ui .opblock.opblock-get { background: #f3e8ff; border-color: #9d4edd; }
+.swagger-ui .opblock.opblock-get .opblock-summary-method { background: #9d4edd; }
+.swagger-ui .opblock.opblock-get .opblock-summary { border-color: #9d4edd; }
+
+.swagger-ui .opblock.opblock-post { background: #fde7f1; border-color: #e0559b; }
+.swagger-ui .opblock.opblock-post .opblock-summary-method { background: #e0559b; }
+.swagger-ui .opblock.opblock-post .opblock-summary { border-color: #e0559b; }
+
+.swagger-ui .opblock.opblock-put { background: #efe4fb; border-color: #7b2cbf; }
+.swagger-ui .opblock.opblock-put .opblock-summary-method { background: #7b2cbf; }
+.swagger-ui .opblock.opblock-put .opblock-summary { border-color: #7b2cbf; }
+
+.swagger-ui .opblock.opblock-delete { background: #fce4ec; border-color: #c2185b; }
+.swagger-ui .opblock.opblock-delete .opblock-summary-method { background: #c2185b; }
+.swagger-ui .opblock.opblock-delete .opblock-summary { border-color: #c2185b; }
+
+.swagger-ui .btn.execute { background: #7b2cbf; border-color: #7b2cbf; }
+.swagger-ui .btn.try-out__btn { border-color: #c2185b; color: #c2185b; }
+.swagger-ui .btn.cancel { border-color: #c2185b; color: #c2185b; }
+.swagger-ui section.models { border-color: #e0c3f5; }
+.swagger-ui section.models .model-container { background: #f8eefc; }
+.swagger-ui .opblock .opblock-section-header { background: rgba(255, 255, 255, 0.6); }

@@ -1,5 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 app = FastAPI()
 
@@ -9,6 +11,15 @@ tasks = [
     {"id": 2, "title": "Build the read endpoints", "done": False},
     {"id": 3, "title": "Push to GitHub", "done": False},
 ]
+next_id = 4  # ids are never reused, even after a delete
+
+
+class TaskCreate(BaseModel):
+    title: str
+
+
+def error(status: int, message: str):
+    return JSONResponse(status_code=status, content={"error": message})
 
 
 def find_task(task_id: int):
@@ -18,8 +29,13 @@ def find_task(task_id: int):
     return None
 
 
-def not_found(task_id: int):
-    return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+# FastAPI answers bad input with 422 and a long "detail" list by default.
+# The assignment asks for 400 with a short JSON error, so we translate it here.
+@app.exception_handler(RequestValidationError)
+def validation_error(request: Request, exc: RequestValidationError):
+    first = exc.errors()[0]
+    field = ".".join(str(part) for part in first["loc"] if part != "body") or "body"
+    return error(400, f"Invalid {field}: {first['msg']}")
 
 
 @app.get("/")
@@ -41,5 +57,17 @@ def list_tasks():
 def get_task(task_id: int):
     task = find_task(task_id)
     if task is None:
-        return not_found(task_id)
+        return error(404, f"Task {task_id} not found")
+    return task
+
+
+@app.post("/tasks", status_code=201)
+def create_task(body: TaskCreate):
+    global next_id
+    title = body.title.strip()
+    if not title:
+        return error(400, "title must not be empty")
+    task = {"id": next_id, "title": title, "done": False}
+    next_id += 1
+    tasks.append(task)
     return task

@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, Response
@@ -14,11 +14,12 @@ app = FastAPI(
 )
 
 # In-memory "database": a plain list. It is reset every time the server restarts.
-tasks = [
+SEED_TASKS = [
     {"id": 1, "title": "Read the CRUD assignment", "done": True},
     {"id": 2, "title": "Build the read endpoints", "done": False},
     {"id": 3, "title": "Push to GitHub", "done": False},
 ]
+tasks = [dict(t) for t in SEED_TASKS]
 next_id = 4  # ids are never reused, even after a delete
 
 
@@ -81,7 +82,7 @@ def validation_error(request: Request, exc: RequestValidationError):
 
 @app.get("/", summary="Describe the API")
 def root():
-    return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks"]}
+    return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks", "/stats", "/reset", "/health"]}
 
 
 @app.get("/health", summary="Check that the server is alive")
@@ -89,8 +90,37 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/tasks", response_model=list[Task], summary="List all tasks")
-def list_tasks():
+@app.get("/tasks", response_model=list[Task], responses=BAD_REQUEST,
+         summary="List tasks, with optional filter, search and pagination")
+def list_tasks(
+    done: Optional[bool] = Query(None, description="Only finished (true) or open (false) tasks"),
+    search: Optional[str] = Query(None, description="Case-insensitive text inside the title"),
+    limit: Optional[int] = Query(None, ge=1, description="Max number of tasks to return"),
+    offset: int = Query(0, ge=0, description="How many tasks to skip first"),
+):
+    result = tasks
+    if done is not None:
+        result = [t for t in result if t["done"] == done]
+    if search:
+        result = [t for t in result if search.lower() in t["title"].lower()]
+    result = result[offset:]
+    if limit is not None:
+        result = result[:limit]
+    return result
+
+
+@app.get("/stats", summary="Count total, finished and open tasks")
+def stats():
+    finished = sum(1 for t in tasks if t["done"])
+    return {"total": len(tasks), "done": finished, "open": len(tasks) - finished}
+
+
+@app.post("/reset", response_model=list[Task], summary="Restore the 3 example tasks")
+def reset():
+    global next_id
+    tasks.clear()
+    tasks.extend(dict(t) for t in SEED_TASKS)
+    next_id = 4
     return tasks
 
 

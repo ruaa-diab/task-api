@@ -1,7 +1,9 @@
+from typing import Optional
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, StrictBool
 
 app = FastAPI()
 
@@ -16,6 +18,11 @@ next_id = 4  # ids are never reused, even after a delete
 
 class TaskCreate(BaseModel):
     title: str
+
+
+class TaskUpdate(BaseModel):
+    title: Optional[str] = None
+    done: Optional[StrictBool] = None
 
 
 def error(status: int, message: str):
@@ -34,6 +41,8 @@ def find_task(task_id: int):
 @app.exception_handler(RequestValidationError)
 def validation_error(request: Request, exc: RequestValidationError):
     first = exc.errors()[0]
+    if first["type"] == "json_invalid":
+        return error(400, "Request body must be valid JSON")
     field = ".".join(str(part) for part in first["loc"] if part != "body") or "body"
     return error(400, f"Invalid {field}: {first['msg']}")
 
@@ -71,3 +80,29 @@ def create_task(body: TaskCreate):
     next_id += 1
     tasks.append(task)
     return task
+
+
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, body: TaskUpdate):
+    task = find_task(task_id)
+    if task is None:
+        return error(404, f"Task {task_id} not found")
+    if body.title is None and body.done is None:
+        return error(400, "Send at least one of: title, done")
+    if body.title is not None:
+        title = body.title.strip()
+        if not title:
+            return error(400, "title must not be empty")
+        task["title"] = title
+    if body.done is not None:
+        task["done"] = body.done
+    return task
+
+
+@app.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int):
+    task = find_task(task_id)
+    if task is None:
+        return error(404, f"Task {task_id} not found")
+    tasks.remove(task)
+    return Response(status_code=204)

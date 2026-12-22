@@ -93,3 +93,9 @@ def stats():
             "SELECT COUNT(*), COUNT(CASE WHEN done = 1 THEN 1 END) FROM tasks"
         ).fetchone()
     return {"total": total, "done": finished, "open": total - finished}
+
+
+def create_task(title):
+    with connect() as conn:
+        cursor = conn.execute("INSERT INTO tasks (title, done) VALUES (?, ?)", (title, False))
+        return {"id": cursor.lastrowid, "title": title, "done": False}

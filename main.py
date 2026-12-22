@@ -134,14 +134,10 @@ def get_task(task_id: int):
 @app.post("/tasks", status_code=201, response_model=Task, responses=BAD_REQUEST,
           summary="Create a task (done starts as false)")
 def create_task(body: TaskCreate):
-    global next_id
     title = body.title.strip()
     if not title:
         return error(400, "title must not be empty")
-    task = {"id": next_id, "title": title, "done": False}
-    next_id += 1
-    tasks.append(task)
-    return task
+    return database.create_task(title)
 
 
 @app.put("/tasks/{task_id}", response_model=Task, responses={**BAD_REQUEST, **NOT_FOUND},

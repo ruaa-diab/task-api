@@ -30,9 +30,11 @@ def init_db():
         # AUTOINCREMENT means the id of a deleted task is never given to a new one
         conn.execute("""
             CREATE TABLE IF NOT EXISTS tasks (
-                id    INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT    NOT NULL,
-                done  BOOLEAN NOT NULL DEFAULT 0
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                title      TEXT    NOT NULL,
+                done       BOOLEAN NOT NULL DEFAULT 0,
+                created_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
         if conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0:
@@ -63,7 +65,7 @@ def get_task(task_id):
     return to_task(row) if row else None
 
 
-def list_tasks(done=None, search=None, limit=None, offset=0):
+def list_tasks(done=None, search=None, limit=None, offset=0, sort="id"):
     # Only fixed text is ever added to the query. Values from the client go in
     # through ? so they can't be run as SQL.
     sql = "SELECT id, title, done FROM tasks"
@@ -76,7 +78,8 @@ def list_tasks(done=None, search=None, limit=None, offset=0):
         values.append(f"%{escape_like(search)}%")
     if where:
         sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY id LIMIT ? OFFSET ?"
+    sql += " ORDER BY title COLLATE NOCASE, id" if sort == "title" else " ORDER BY id"
+    sql += " LIMIT ? OFFSET ?"
     values += [-1 if limit is None else min(limit, MAX_INT), min(offset, MAX_INT)]  # -1 = no limit
     with connect() as conn:
         return [to_task(row) for row in conn.execute(sql, values)]
@@ -106,7 +109,8 @@ def update_task(task_id, title=None, done=None):
     with connect() as conn:
         # COALESCE(?, title) means "the new value, or the old one if none was sent"
         conn.execute(
-            "UPDATE tasks SET title = COALESCE(?, title), done = COALESCE(?, done) WHERE id = ?",
+            "UPDATE tasks SET title = COALESCE(?, title), done = COALESCE(?, done), "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
             (title, done, task_id),
         )
     return get_task(task_id)

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -82,14 +82,15 @@ def health():
 
 
 @app.get("/tasks", response_model=list[Task], responses=BAD_REQUEST,
-         summary="List tasks, with optional filter, search and pagination")
+         summary="List tasks, with optional filter, search, sorting and pagination")
 def list_tasks(
     done: Optional[bool] = Query(None, description="Only finished (true) or open (false) tasks"),
     search: Optional[str] = Query(None, description="Case-insensitive text inside the title"),
     limit: Optional[int] = Query(None, ge=1, description="Max number of tasks to return"),
     offset: int = Query(0, ge=0, description="How many tasks to skip first"),
+    sort: Literal["id", "title"] = Query("id", description="Order by id or alphabetically by title"),
 ):
-    return database.list_tasks(done, search, limit, offset)
+    return database.list_tasks(done, search, limit, offset, sort)
 
 
 @app.get("/stats", summary="Count total, finished and open tasks")

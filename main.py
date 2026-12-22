@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -67,6 +68,15 @@ def validation_error(request: Request, exc: RequestValidationError):
     parts = [str(p) for p in first["loc"] if p not in ("body", "path", "query")]
     field = ".".join(parts) or "body"
     return error(400, f"Invalid {field}: {first['msg']}")
+
+
+# SQLite lets one program write at a time. If another one (like DB Browser with
+# unsaved changes) holds the file for over 5 seconds, say so instead of a plain 500.
+@app.exception_handler(sqlite3.OperationalError)
+def database_error(request: Request, exc: sqlite3.OperationalError):
+    if "locked" in str(exc):
+        return error(503, "Database is busy, try again in a moment")
+    raise exc
 
 
 # ---------- Endpoints ----------

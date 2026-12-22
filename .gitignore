@@ -2,3 +2,7 @@ venv/
 __pycache__/
 *.pyc
 .env
+
+# created automatically when the server starts
+tasks.db
+tasks.db-journal

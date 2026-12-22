@@ -8,6 +8,8 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, StrictBool
 
+import database
+
 app = FastAPI(
     docs_url=None,  # /docs is defined below so it can load the pink theme
     title="Task API",
@@ -15,6 +17,8 @@ app = FastAPI(
     description="A small to-do list API with full CRUD on an in-memory list. "
     "Data is lost when the server restarts.",
 )
+
+database.init_db()  # creates tasks.db and the example tasks on the first run
 
 # In-memory "database": a plain list. It is reset every time the server restarts.
 SEED_TASKS = [

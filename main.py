@@ -105,21 +105,12 @@ def list_tasks(
     limit: Optional[int] = Query(None, ge=1, description="Max number of tasks to return"),
     offset: int = Query(0, ge=0, description="How many tasks to skip first"),
 ):
-    result = tasks
-    if done is not None:
-        result = [t for t in result if t["done"] == done]
-    if search:
-        result = [t for t in result if search.lower() in t["title"].lower()]
-    result = result[offset:]
-    if limit is not None:
-        result = result[:limit]
-    return result
+    return database.list_tasks(done, search, limit, offset)
 
 
 @app.get("/stats", summary="Count total, finished and open tasks")
 def stats():
-    finished = sum(1 for t in tasks if t["done"])
-    return {"total": len(tasks), "done": finished, "open": len(tasks) - finished}
+    return database.stats()
 
 
 @app.post("/reset", response_model=list[Task], summary="Restore the 3 example tasks")
@@ -134,7 +125,7 @@ def reset():
 @app.get("/tasks/{task_id}", response_model=Task, responses=NOT_FOUND,
          summary="Get one task by id")
 def get_task(task_id: int):
-    task = find_task(task_id)
+    task = database.get_task(task_id)
     if task is None:
         return error(404, f"Task {task_id} not found")
     return task

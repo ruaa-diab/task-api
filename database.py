@@ -41,3 +41,55 @@ def init_db():
 
 def insert_examples(conn):
     conn.executemany("INSERT INTO tasks (title, done) VALUES (?, ?)", SEED_TASKS)
+
+
+# SQLite has no real boolean type. It stores 0 and 1, so turn those back into
+# True and False here and the JSON looks the same as before.
+def to_task(row):
+    return {"id": row["id"], "title": row["title"], "done": bool(row["done"])}
+
+
+# The biggest whole number SQLite can store
+MAX_INT = 2**63 - 1
+
+
+def get_task(task_id):
+    if abs(task_id) > MAX_INT:
+        return None  # sqlite3 would crash on it, and no task can have this id anyway
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT id, title, done FROM tasks WHERE id = ?", (task_id,)
+        ).fetchone()
+    return to_task(row) if row else None
+
+
+def list_tasks(done=None, search=None, limit=None, offset=0):
+    # Only fixed text is ever added to the query. Values from the client go in
+    # through ? so they can't be run as SQL.
+    sql = "SELECT id, title, done FROM tasks"
+    where, values = [], []
+    if done is not None:
+        where.append("done = ?")
+        values.append(done)
+    if search:
+        where.append("title LIKE ? ESCAPE '\\'")
+        values.append(f"%{escape_like(search)}%")
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY id LIMIT ? OFFSET ?"
+    values += [-1 if limit is None else min(limit, MAX_INT), min(offset, MAX_INT)]  # -1 = no limit
+    with connect() as conn:
+        return [to_task(row) for row in conn.execute(sql, values)]
+
+
+def escape_like(text):
+    """% and _ are wildcards in LIKE. Escape them so ?search=% looks for a real %."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def stats():
+    with connect() as conn:
+        total, finished = conn.execute(
+            "SELECT COUNT(*), COUNT(CASE WHEN done = 1 THEN 1 END) FROM tasks"
+        ).fetchone()
+    return {"total": total, "done": finished, "open": total - finished}

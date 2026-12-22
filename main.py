@@ -14,20 +14,11 @@ app = FastAPI(
     docs_url=None,  # /docs is defined below so it can load the pink theme
     title="Task API",
     version="1.0",
-    description="A small to-do list API with full CRUD on an in-memory list. "
-    "Data is lost when the server restarts.",
+    description="A small to-do list API with full CRUD, stored in SQLite. "
+    "Tasks survive a server restart.",
 )
 
 database.init_db()  # creates tasks.db and the example tasks on the first run
-
-# In-memory "database": a plain list. It is reset every time the server restarts.
-SEED_TASKS = [
-    {"id": 1, "title": "Read the CRUD assignment", "done": True},
-    {"id": 2, "title": "Build the read endpoints", "done": False},
-    {"id": 3, "title": "Push to GitHub", "done": False},
-]
-tasks = [dict(t) for t in SEED_TASKS]
-next_id = 4  # ids are never reused, even after a delete
 
 
 # ---------- Models (these also generate the Swagger UI schemas) ----------
@@ -64,13 +55,6 @@ BAD_REQUEST = {400: error_doc("Invalid or missing input", "title must not be emp
 
 def error(status: int, message: str):
     return JSONResponse(status_code=status, content={"error": message})
-
-
-def find_task(task_id: int):
-    for task in tasks:
-        if task["id"] == task_id:
-            return task
-    return None
 
 
 # FastAPI answers bad input with 422 and a long "detail" list by default.
@@ -115,11 +99,7 @@ def stats():
 
 @app.post("/reset", response_model=list[Task], summary="Restore the 3 example tasks")
 def reset():
-    global next_id
-    tasks.clear()
-    tasks.extend(dict(t) for t in SEED_TASKS)
-    next_id = 4
-    return tasks
+    return database.reset()
 
 
 @app.get("/tasks/{task_id}", response_model=Task, responses=NOT_FOUND,
@@ -143,28 +123,26 @@ def create_task(body: TaskCreate):
 @app.put("/tasks/{task_id}", response_model=Task, responses={**BAD_REQUEST, **NOT_FOUND},
          summary="Update a task's title and/or done")
 def update_task(task_id: int, body: TaskUpdate):
-    task = find_task(task_id)
-    if task is None:
+    if database.get_task(task_id) is None:
         return error(404, f"Task {task_id} not found")
     if body.title is None and body.done is None:
         return error(400, "Send at least one of: title, done")
-    if body.title is not None:
-        title = body.title.strip()
+    title = body.title
+    if title is not None:
+        title = title.strip()
         if not title:
             return error(400, "title must not be empty")
-        task["title"] = title
-    if body.done is not None:
-        task["done"] = body.done
+    task = database.update_task(task_id, title, body.done)
+    if task is None:  # someone deleted it between the check and the update
+        return error(404, f"Task {task_id} not found")
     return task
 
 
 @app.delete("/tasks/{task_id}", status_code=204, responses=NOT_FOUND,
             summary="Delete a task")
 def delete_task(task_id: int):
-    task = find_task(task_id)
-    if task is None:
+    if not database.delete_task(task_id):
         return error(404, f"Task {task_id} not found")
-    tasks.remove(task)
     return Response(status_code=204)
 
 

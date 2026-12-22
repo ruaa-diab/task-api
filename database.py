@@ -99,3 +99,30 @@ def create_task(title):
     with connect() as conn:
         cursor = conn.execute("INSERT INTO tasks (title, done) VALUES (?, ?)", (title, False))
         return {"id": cursor.lastrowid, "title": title, "done": False}
+
+
+def update_task(task_id, title=None, done=None):
+    """Change only the fields that were sent. Returns None if there's no such task."""
+    with connect() as conn:
+        # COALESCE(?, title) means "the new value, or the old one if none was sent"
+        conn.execute(
+            "UPDATE tasks SET title = COALESCE(?, title), done = COALESCE(?, done) WHERE id = ?",
+            (title, done, task_id),
+        )
+    return get_task(task_id)
+
+
+def delete_task(task_id):
+    """Returns True if a task was deleted, False if there was nothing to delete."""
+    if abs(task_id) > MAX_INT:
+        return False
+    with connect() as conn:
+        return conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,)).rowcount > 0
+
+
+def reset():
+    with connect() as conn:
+        conn.execute("DELETE FROM tasks")
+        conn.execute("DELETE FROM sqlite_sequence WHERE name = 'tasks'")  # ids start at 1 again
+        insert_examples(conn)
+    return list_tasks()

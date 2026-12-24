@@ -5,13 +5,14 @@
 ![Storage](https://img.shields.io/badge/storage-PostgreSQL-7b2cbf)
 ![Docker](https://img.shields.io/badge/runs_with-Docker_Compose-c2185b?logo=docker&logoColor=white)
 
-A small to-do list API I built with FastAPI. You can create, read, update and delete tasks. They're saved in PostgreSQL, and one command starts the API and the database together.
+A small to-do list API I built with FastAPI. You can create, read, update and delete tasks. They're saved in PostgreSQL, and one command starts the API and the database together. It also has accounts and login, through Supabase Auth.
 
 I'm building it for the FlyRank AI Internship (Backend AI Engineering track), one assignment at a time:
 
 - Week 2 (BE-01): tasks in a Python list
 - Week 3 (BE-02): tasks in SQLite. That version is on the [`be-02-sqlite`](https://github.com/ruaa-diab/task-api/tree/be-02-sqlite) branch, with its README and database screenshots.
-- Week 3 (BE-04): Postgres and Docker Compose, which is what you're looking at
+- Week 3 (BE-04): Postgres and Docker Compose
+- Week 4 (BE-03): signup, login, logout and protected routes
 
 ![Swagger UI](docs/swagger-overview.png)
 
@@ -28,24 +29,32 @@ docker compose up
 
 Change the password in `.env` before the first start. Postgres only reads it when it creates the database.
 
+Everything except the login part works without a Supabase project. To use login too, [set that up](#setting-up-supabase) and start it again.
+
 The API is at http://localhost:8000 and the docs are at http://localhost:8000/docs. The first run creates the table and adds 3 example tasks. `docker compose down` stops everything and keeps your tasks. `docker compose down -v` deletes them too.
 
 ## Endpoints
 
-| Method | Path | What it does | Success | Errors |
-|---|---|---|---|---|
-| GET | `/` | Describes the API | 200 | |
-| GET | `/health` | Says the server is alive | 200 | |
-| GET | `/ready` | Says if Postgres and Redis answer | 200 | 503 |
-| GET | `/tasks` | Lists tasks | 200 | 400 |
-| GET | `/tasks/{id}` | Gets one task | 200 | 404 |
-| POST | `/tasks` | Creates a task | 201 | 400 |
-| PUT | `/tasks/{id}` | Changes the title, done, or both | 200 | 400, 404 |
-| DELETE | `/tasks/{id}` | Deletes a task | 204 | 404 |
-| GET | `/stats` | Counts total, done and open tasks | 200 | |
-| POST | `/reset` | Puts the 3 example tasks back | 200 | |
+| Method | Path | What it does | Needs a token | Success | Errors |
+|---|---|---|---|---|---|
+| POST | `/auth/signup` | Creates an account | no | 201 | 400, 409 |
+| POST | `/auth/login` | Gives you an access token | no | 200 | 400, 401 |
+| POST | `/auth/logout` | Ends this session | **yes** | 204 | 401 |
+| GET | `/public/info` | A message for anyone | no | 200 | |
+| GET | `/protected/profile` | Your id, email and signup date | **yes** | 200 | 401 |
+| GET | `/protected/dashboard` | A second protected page | **yes** | 200 | 401 |
+| GET | `/` | Describes the API | no | 200 | |
+| GET | `/health` | Says the server is alive | no | 200 | |
+| GET | `/ready` | Says if Postgres and Redis answer | no | 200 | 503 |
+| GET | `/tasks` | Lists tasks | no | 200 | 400 |
+| GET | `/tasks/{id}` | Gets one task | no | 200 | 404 |
+| POST | `/tasks` | Creates a task | no | 201 | 400 |
+| PUT | `/tasks/{id}` | Changes the title, done, or both | no | 200 | 400, 404 |
+| DELETE | `/tasks/{id}` | Deletes a task | no | 204 | 404 |
+| GET | `/stats` | Counts total, done and open tasks | no | 200 | |
+| POST | `/reset` | Puts the 3 example tasks back | no | 200 | |
 
-A task is just `{ "id": 1, "title": "Buy milk", "done": false }`. Errors always come back as JSON with one field, like `{ "error": "Task 99 not found" }`. If Postgres is down, the task endpoints return a 503.
+A task is just `{ "id": 1, "title": "Buy milk", "done": false }`. Errors always come back as JSON with one field, like `{ "error": "Task 99 not found" }`. If Postgres is down, the task endpoints return a 503. If Supabase is down, the login ones do.
 
 `GET /tasks` also takes a few optional query parameters. `?done=true` shows only finished tasks, `?search=milk` matches part of the title (case doesn't matter), and `?limit=2&offset=2` gives you the second page of two. `?sort=title` orders them alphabetically.
 
@@ -80,6 +89,54 @@ IDs never get reused. If you delete task 4 and create a new one, it gets 5. That
 A `PUT` with an empty body (`{}`) returns 400. An update that changes nothing is almost always a mistake on the client side.
 
 I also gave the Swagger page a pink and purple theme (`swagger_theme.css`), because the default one is a bit boring.
+
+## Setting up Supabase
+
+1. Make a free project at [supabase.com](https://supabase.com).
+2. In the project settings, open the API page. Copy the project URL and the anon (publishable) key into `.env`:
+
+   ```
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_KEY=your-anon-key
+   ```
+
+3. For local testing, turn off **Confirm email** in the project's email sign-in settings. If you leave it on, a new account can't log in until you click the link in the email.
+4. Start it with `docker compose up --build`. The log should say `Server running and connected to Supabase`.
+
+`.env` is gitignored, so the key stays on your machine. Don't use the service_role (secret) key here, because it skips all of Supabase's access rules.
+
+## Trying the login
+
+In http://localhost:8000/docs, sign up, log in, and copy the `access_token`. Click **Authorize**, paste it, and the protected routes will work:
+
+![A protected route in Swagger after authorizing](docs/swagger-auth.png)
+
+Or with curl:
+
+```bash
+curl -i -X POST http://localhost:8000/auth/login -H "Content-Type: application/json" -d '{"email":"test@example.com","password":"password123"}'
+curl -i http://localhost:8000/protected/profile -H "Authorization: Bearer PASTE_TOKEN_HERE"
+```
+
+## How the login works
+
+My API never stores passwords. It passes them to Supabase, which checks them and sends back a token. For a protected route, the client sends that token in the `Authorization` header.
+
+The check is in one function, `require_login` in `auth.py`. It runs before the route does, so a route only starts if the token is good. Protecting a new route takes one argument:
+
+```python
+@router.get("/protected/dashboard")
+def dashboard(session: LoggedIn):
+```
+
+A few choices:
+
+- The API asks Supabase about the token on every request. That's slower than checking the signature myself, but a token stops working as soon as you log out.
+- Logging out ends that one session. If you're also logged in on your phone, you stay logged in there.
+- A wrong password and an email that doesn't exist get the same answer, so nobody can use the login to find out who has an account. Signup does say when an email is already registered.
+- Every request gets its own Supabase client. The SDK's client remembers the last person who logged in, so sharing one could mix up two users.
+
+The task endpoints are still open to everyone. Giving each user their own tasks would be the next step.
 
 ## The database
 
@@ -164,6 +221,7 @@ With 5 tasks, returning everything is fine. With a few million rows it would tak
 ```
 task-api/
 ├── main.py              the endpoints
+├── auth.py              signup, login, logout and the token check
 ├── database.py          all the SQL
 ├── cache.py             the Redis check
 ├── schema.sql           creates the table and the search index

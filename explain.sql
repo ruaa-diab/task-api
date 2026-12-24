@@ -1,6 +1,7 @@
 -- Compares the search query with and without the index, on 200,000 made-up tasks.
 -- It uses a temporary table, so your real tasks aren't touched.
---   docker compose exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB' < explain.sql
+--   Mac/Linux:   docker compose exec -T db psql -U tasks tasks < explain.sql
+--   PowerShell:  Get-Content explain.sql | docker compose exec -T db psql -U tasks tasks
 CREATE TEMP TABLE demo AS
 SELECT n AS id,
        CASE WHEN n % 10000 = 0 THEN 'Buy milk ' ELSE 'Some other task ' END || n AS title,

@@ -1,31 +1,34 @@
 # Task API
 
-![Python](https://img.shields.io/badge/Python-3.10+-9d4edd?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.13-9d4edd?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.165-e0559b?logo=fastapi&logoColor=white)
-![Storage](https://img.shields.io/badge/storage-SQLite-7b2cbf)
+![Storage](https://img.shields.io/badge/storage-PostgreSQL-7b2cbf)
+![Docker](https://img.shields.io/badge/runs_with-Docker_Compose-c2185b?logo=docker&logoColor=white)
 
-A small to-do list API I built with FastAPI. You can create, read, update and delete tasks, and they're saved in a SQLite database, so they're still there after the server restarts.
+A small to-do list API I built with FastAPI. You can create, read, update and delete tasks. They're saved in PostgreSQL, and one command starts the API and the database together.
 
-I built it for the FlyRank AI Internship (Backend AI Engineering track). In week 2 the tasks lived in a Python list. In week 3 (BE-02) I swapped the list for SQLite and kept the API the same.
+I'm building it for the FlyRank AI Internship (Backend AI Engineering track), one assignment at a time:
+
+- Week 2 (BE-01): tasks in a Python list
+- Week 3 (BE-02): tasks in SQLite. That version is on the [`be-02-sqlite`](https://github.com/ruaa-diab/task-api/tree/be-02-sqlite) branch, with its README and database screenshots.
+- Week 3 (BE-04): Postgres and Docker Compose, which is what you're looking at
 
 ![Swagger UI](docs/swagger-overview.png)
 
 ## Running it
 
-You need Python 3.10 or newer.
+You need [Docker](https://docs.docker.com/get-docker/). Python and Postgres run inside the containers, so you don't have to install them.
 
 ```bash
 git clone https://github.com/ruaa-diab/task-api.git
 cd task-api
-python -m venv venv
-venv\Scripts\activate          # on Mac/Linux: source venv/bin/activate
-pip install -r requirements.txt
-uvicorn main:app --reload
+cp .env.example .env
+docker compose up
 ```
 
-The last line is the one that starts the server. The first time it runs, it creates `tasks.db` with 3 example tasks in it. There's nothing else to install or set up, because SQLite comes with Python.
+Change the password in `.env` before the first start. Postgres only reads it when it creates the database.
 
-After that the API is at http://localhost:8000 and the docs are at http://localhost:8000/docs.
+The API is at http://localhost:8000 and the docs are at http://localhost:8000/docs. The first run creates the table and adds 3 example tasks. `docker compose down` stops everything and keeps your tasks. `docker compose down -v` deletes them too.
 
 ## Endpoints
 
@@ -33,6 +36,7 @@ After that the API is at http://localhost:8000 and the docs are at http://localh
 |---|---|---|---|---|
 | GET | `/` | Describes the API | 200 | |
 | GET | `/health` | Says the server is alive | 200 | |
+| GET | `/ready` | Says if Postgres and Redis answer | 200 | 503 |
 | GET | `/tasks` | Lists tasks | 200 | 400 |
 | GET | `/tasks/{id}` | Gets one task | 200 | 404 |
 | POST | `/tasks` | Creates a task | 201 | 400 |
@@ -41,7 +45,7 @@ After that the API is at http://localhost:8000 and the docs are at http://localh
 | GET | `/stats` | Counts total, done and open tasks | 200 | |
 | POST | `/reset` | Puts the 3 example tasks back | 200 | |
 
-A task is just `{ "id": 1, "title": "Buy milk", "done": false }`. Errors always come back as JSON with one field, like `{ "error": "Task 99 not found" }`.
+A task is just `{ "id": 1, "title": "Buy milk", "done": false }`. Errors always come back as JSON with one field, like `{ "error": "Task 99 not found" }`. If Postgres is down, the task endpoints return a 503.
 
 `GET /tasks` also takes a few optional query parameters. `?done=true` shows only finished tasks, `?search=milk` matches part of the title (case doesn't matter), and `?limit=2&offset=2` gives you the second page of two. `?sort=title` orders them alphabetically.
 
@@ -79,35 +83,77 @@ I also gave the Swagger page a pink and purple theme (`swagger_theme.css`), beca
 
 ## The database
 
-I went with SQLite because it's a single file with no server to install, so anyone who clones this can run it straight away. For a small API on one machine that's plenty. If several servers had to share the same data, I'd move to PostgreSQL.
+Postgres runs in its own container. Its files are in a Docker volume called `pgdata`, outside the container, so deleting the container doesn't delete the tasks. The connection string comes from `.env`, which is gitignored. The table is created by [`schema.sql`](schema.sql).
 
-The file is `tasks.db`, in the project folder next to `main.py`. It's in `.gitignore`, so it isn't in this repo. Your copy gets made on the first run. To start over, stop the server and delete the file.
+To look inside the database (this uses the default user and database name from `.env.example`):
 
-This is the table in DB Browser for SQLite, after adding three tasks through the API:
-
-![The tasks table in DB Browser](docs/db-browser-table.png)
-
-And here's a query that shows only the finished ones:
-
-```sql
-SELECT * FROM tasks WHERE done = 1;
+```bash
+docker compose exec db psql -U tasks tasks -c "SELECT * FROM tasks;"
 ```
 
-![Running the query in DB Browser](docs/db-browser-query.png)
+All the SQL is in `database.py`. Values from the client always go in through `%s` placeholders, so a task called `'; DROP TABLE tasks;--` is just a task with a strange title. Every task also has `created_at` and `updated_at`, which stay in the database because adding them to the responses would change the API.
 
-The other queries are in [`queries.sql`](queries.sql). Changes made in DB Browser show up in the API right away, but only after you press Write Changes. Until then DB Browser keeps the file locked, and a `POST`, `PUT` or `DELETE` waits 5 seconds and then gets a 503 saying the database is busy.
+The example tasks are added whenever the app starts with an empty table. If you delete every task and restart, they come back with new ids.
 
-A few details:
+## Did the routes really stay the same?
 
-- All the SQL is in `database.py`. `main.py` only deals with HTTP, so changing databases later means changing one file.
-- Values from the client always go in through `?` placeholders. A task called `'; DROP TABLE tasks;--` is just a task with a strange title.
-- SQLite stores `done` as 0 or 1. The code turns it back into `true` or `false`, so the JSON didn't change.
-- Every task also has `created_at` and `updated_at` (in UTC). They're only in the database, because adding them to the responses would change the API.
-- The example tasks are added whenever the server starts with an empty table. If you delete every task and restart, they come back with new ids.
+Yes for the swap itself, but it needed one fix first.
 
-## What happens when you restart
+In the SQLite version, `main.py` imported `sqlite3` so it could catch the "database is locked" error. That meant the routes file knew which database was behind it. I moved that into `database.py` in [its own commit](https://github.com/ruaa-diab/task-api/commit/e384cd03f5fd5bc28090b57891078d49b3844b50). After that, the [commit that swaps SQLite for Postgres](https://github.com/ruaa-diab/task-api/commit/6ef94064818e226d2a82ebd9c78703af28003a48) doesn't touch `main.py` at all. The functions in `database.py` kept their names, arguments and results.
 
-In week 2, anything you added was gone after a restart and only the 3 examples came back. Now there's a file on disk. Add two tasks, restart, and `GET /tasks` still returns all 5.
+`main.py` did change once more after the swap, but only to add the new `/ready` endpoint.
+
+There's no separate service layer here. The routes call `database.py` directly, and for an app this small I think that's enough.
+
+To check the behaviour, the same 4,002 requests went to the original in-memory version and to this one. One answer was different: a title with a broken character used to crash with a 500, and now it gets a 400. Outside that test there's one more difference. Postgres can't store a zero byte (`\u0000`) in text, so a title containing one also gets a 400.
+
+## Do tasks survive a restart?
+
+Yes. The check goes further than a restart, because it deletes the containers and makes new ones:
+
+1. Start the stack, add three tasks, mark one as done and delete another.
+2. Save what `GET /tasks` returns.
+3. Run `docker compose down`, which removes the app and database containers, then `docker compose up -d`.
+4. Call `GET /tasks` again and compare.
+
+Both times it returned:
+
+```json
+[{"id":1,"title":"Read the CRUD assignment","done":true},
+ {"id":2,"title":"Build the read endpoints","done":false},
+ {"id":3,"title":"Push to GitHub","done":false},
+ {"id":4,"title":"Buy milk","done":true},
+ {"id":5,"title":"Water the plants","done":false}]
+```
+
+GitHub Actions repeats this check on every push, starting from a fresh clone. The steps are in [`stack.yml`](.github/workflows/stack.yml) and the results are in the [Actions tab](https://github.com/ruaa-diab/task-api/actions).
+
+## Making search faster
+
+`?search=milk` can match anywhere in a title, so Postgres had to read every row to answer it. I added a trigram index, which stores every 3-letter piece of each title. [`explain.sql`](explain.sql) runs the same query on 200,000 made-up tasks, first without the index and then with it.
+
+Before:
+
+```
+Seq Scan on demo  (actual time=3.557..69.865 rows=20 loops=1)
+  Filter: (title ~~* '%milk%'::text)
+  Rows Removed by Filter: 199980
+Execution Time: 69.898 ms
+```
+
+After:
+
+```
+Bitmap Index Scan on demo_title_search  (actual time=0.016..0.016 rows=20 loops=1)
+  Index Cond: (title ~~* '%milk%'::text)
+Execution Time: 0.112 ms
+```
+
+I shortened the output here. The search text needs at least 3 letters for the index to help. With only a few tasks in the table, Postgres skips it because reading them all is quicker.
+
+## Redis
+
+Redis is in the compose file because I'll need it for caching later. For now the app only checks that it answers, at `GET /ready`. If Redis is down, tasks still work.
 
 ## Why `limit` and `offset` exist
 
@@ -119,9 +165,14 @@ With 5 tasks, returning everything is fine. With a few million rows it would tak
 task-api/
 ├── main.py              the endpoints
 ├── database.py          all the SQL
-├── queries.sql          queries to try in DB Browser
+├── cache.py             the Redis check
+├── schema.sql           creates the table and the search index
+├── explain.sql          the index before/after test
+├── Dockerfile           how the app's image is built
+├── docker-compose.yml   app, Postgres and Redis
+├── .env.example         copy this to .env
+├── .github/workflows/   the check that runs on every push
 ├── swagger_theme.css    pink/purple styling for /docs
-├── requirements.txt     fastapi and uvicorn
-├── docs/                screenshots used here
-└── README.md
+├── requirements.txt     Python packages
+└── docs/                screenshots used here
 ```

@@ -3,7 +3,7 @@ import logging
 import os
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from supabase import ClientOptions, create_client
 from supabase_auth.errors import AuthError, AuthRetryableError
@@ -111,3 +111,22 @@ def login(body: Credentials):
     session = result.session
     return Tokens(access_token=session.access_token, refresh_token=session.refresh_token,
                   expires_in=session.expires_in)
+
+
+@router.get("/public/info", tags=["public"], summary="Anyone can read this")
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+
+def read_token(request: Request):
+    """Get the token out of "Authorization: Bearer <token>", or None."""
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" and token.strip() else None
+
+
+@router.get("/protected/profile", tags=["protected"], summary="Your account details")
+def profile(request: Request):
+    token = read_token(request)
+    if token is None:
+        raise AuthFailure(401, "Access token required")
+    return {"message": "Token received, but not checked yet"}

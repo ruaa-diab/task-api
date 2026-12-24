@@ -6,6 +6,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?missing, copy .env.example to .env first}
       REDIS_URL: redis://redis:6379/0
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_KEY: ${SUPABASE_KEY:-}
     depends_on:
       db:
         condition: service_healthy  # wait until Postgres accepts connections

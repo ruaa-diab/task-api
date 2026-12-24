@@ -8,6 +8,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, StrictBool
 
+import auth
 import cache
 import database
 
@@ -20,6 +21,7 @@ app = FastAPI(
 )
 
 database.init_db()  # creates the table and the example tasks on the first run
+auth.check_connection()
 
 
 # ---------- Models (these also generate the Swagger UI schemas) ----------

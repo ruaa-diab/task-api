@@ -1,9 +1,11 @@
 """Everything that touches Supabase Auth lives here."""
 import logging
 import os
+from dataclasses import dataclass
+from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from supabase import ClientOptions, create_client
 from supabase_auth.errors import AuthError, AuthRetryableError
@@ -124,8 +126,16 @@ def read_token(request: Request):
     return token.strip() if scheme.lower() == "bearer" and token.strip() else None
 
 
-@router.get("/protected/profile", response_model=User, tags=["protected"], summary="Your account details")
-def profile(request: Request):
+# ---------- The guard ----------
+
+@dataclass
+class Session:
+    user: User
+    token: str
+
+
+def require_login(request: Request):
+    """Runs before every protected route. The route only starts if this returns."""
     token = read_token(request)
     if token is None:
         raise AuthFailure(401, "Access token required")
@@ -133,4 +143,29 @@ def profile(request: Request):
         result = call_supabase(supabase_auth().get_user, token)
     except AuthError as exc:  # expired, changed, logged out, or never a token at all
         raise AuthFailure(401, "Invalid or expired token") from exc
-    return to_user(result.user)
+    return Session(user=to_user(result.user), token=token)
+
+
+# Write "session: LoggedIn" in a route's arguments to protect it
+LoggedIn = Annotated[Session, Depends(require_login)]
+
+
+@router.get("/protected/profile", response_model=User, tags=["protected"],
+            summary="Your account details")
+def profile(session: LoggedIn):
+    return session.user
+
+
+@router.get("/protected/dashboard", tags=["protected"], summary="A second protected page")
+def dashboard(session: LoggedIn):
+    return {"message": f"Welcome back, {session.user.email}"}
+
+
+@router.post("/auth/logout", status_code=204, tags=["auth"], summary="Log out")
+def logout(session: LoggedIn):
+    try:
+        # "local" ends this session only. The SDK's default logs you out everywhere.
+        call_supabase(supabase_auth().admin.sign_out, session.token, "local")
+    except AuthError as exc:  # the session ended between the guard and here
+        raise AuthFailure(401, "Invalid or expired token") from exc
+    return Response(status_code=204)

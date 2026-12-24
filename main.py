@@ -1,4 +1,3 @@
-import sqlite3
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -15,11 +14,11 @@ app = FastAPI(
     docs_url=None,  # /docs is defined below so it can load the pink theme
     title="Task API",
     version="1.0",
-    description="A small to-do list API with full CRUD, stored in SQLite. "
+    description="A small to-do list API with full CRUD, stored in a database. "
     "Tasks survive a server restart.",
 )
 
-database.init_db()  # creates tasks.db and the example tasks on the first run
+database.init_db()  # creates the table and the example tasks on the first run
 
 
 # ---------- Models (these also generate the Swagger UI schemas) ----------
@@ -70,13 +69,16 @@ def validation_error(request: Request, exc: RequestValidationError):
     return error(400, f"Invalid {field}: {first['msg']}")
 
 
-# SQLite lets one program write at a time. If another one (like DB Browser with
-# unsaved changes) holds the file for over 5 seconds, say so instead of a plain 500.
-@app.exception_handler(sqlite3.OperationalError)
-def database_error(request: Request, exc: sqlite3.OperationalError):
-    if "locked" in str(exc):
-        return error(503, "Database is busy, try again in a moment")
-    raise exc
+# database.py turns its own library's errors into these two, so this file doesn't
+# need to know which database is behind it.
+@app.exception_handler(database.Unavailable)
+def database_unavailable(request: Request, exc: database.Unavailable):
+    return error(503, "Database is busy, try again in a moment")
+
+
+@app.exception_handler(database.InvalidValue)
+def value_not_storable(request: Request, exc: database.InvalidValue):
+    return error(400, "The request contains characters that can't be stored")
 
 
 # ---------- Endpoints ----------

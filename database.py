@@ -12,6 +12,14 @@ SEED_TASKS = [
 ]
 
 
+class Unavailable(Exception):
+    """The database can't answer right now."""
+
+
+class InvalidValue(Exception):
+    """The database can't store this value."""
+
+
 @contextmanager
 def connect():
     """Open a connection, commit if all went well, roll back if not, always close."""
@@ -20,6 +28,12 @@ def connect():
     try:
         with conn:
             yield conn
+    except sqlite3.OperationalError as exc:
+        if "locked" in str(exc):  # another program is writing to the file
+            raise Unavailable from exc
+        raise
+    except UnicodeEncodeError as exc:  # broken characters, like half an emoji
+        raise InvalidValue from exc
     finally:
         conn.close()
 

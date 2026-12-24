@@ -127,3 +127,12 @@ def reset():
         conn.execute("TRUNCATE tasks RESTART IDENTITY")  # ids start at 1 again
         insert_examples(conn)
     return list_tasks()
+
+
+def ping():
+    try:
+        with connect() as conn:
+            conn.execute("SELECT 1")
+        return True
+    except Unavailable:
+        return False

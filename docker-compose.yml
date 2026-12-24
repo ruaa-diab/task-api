@@ -5,9 +5,12 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL:?missing, copy .env.example to .env first}
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       db:
         condition: service_healthy  # wait until Postgres accepts connections
+      redis:
+        condition: service_started  # tasks work without Redis, so don't wait for it
     restart: unless-stopped
 
   db:
@@ -25,6 +28,10 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
     restart: unless-stopped
 
 volumes:

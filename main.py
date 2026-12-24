@@ -8,6 +8,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, StrictBool
 
+import cache
 import database
 
 app = FastAPI(
@@ -85,12 +86,19 @@ def value_not_storable(request: Request, exc: database.InvalidValue):
 
 @app.get("/", summary="Describe the API")
 def root():
-    return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks", "/stats", "/reset", "/health"]}
+    return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks", "/stats", "/reset", "/health", "/ready"]}
 
 
 @app.get("/health", summary="Check that the server is alive")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/ready", summary="Check that Postgres and Redis answer")
+def ready():
+    services = {"postgres": database.ping(), "redis": cache.ping()}
+    status = 200 if all(services.values()) else 503
+    return JSONResponse(status_code=status, content={k: "ok" if up else "down" for k, up in services.items()})
 
 
 @app.get("/tasks", response_model=list[Task], responses=BAD_REQUEST,

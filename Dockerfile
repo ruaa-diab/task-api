@@ -6,7 +6,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY main.py database.py schema.sql swagger_theme.css ./
+COPY main.py database.py cache.py schema.sql swagger_theme.css ./
 
 # Don't run as root inside the container
 RUN useradd appuser

@@ -84,7 +84,15 @@ def value_not_storable(request: Request, exc: database.InvalidValue):
     return error(400, "The request contains characters that can't be stored")
 
 
+@app.exception_handler(auth.AuthFailure)
+def auth_failure(request: Request, exc: auth.AuthFailure):
+    return error(exc.status, exc.message)
+
+
 # ---------- Endpoints ----------
+
+app.include_router(auth.router)
+
 
 @app.get("/", summary="Describe the API")
 def root():

@@ -208,6 +208,19 @@ Execution Time: 0.112 ms
 
 I shortened the output here. The search text needs at least 3 letters for the index to help. With only a few tasks in the table, Postgres skips it because reading them all is quicker.
 
+## Using it from an AI app
+
+`mcp_server.py` is an MCP server, so an AI app that supports MCP can read and change my tasks. It has three tools (`list_tasks`, `add_task`, `set_done`), one resource (`tasks://stats`) and one prompt (`plan_my_day`). It calls the API over HTTP, so the API's own checks still apply. There's no delete tool on purpose.
+
+With the API running, try it in the MCP Inspector (this one needs Python and Node on your computer):
+
+```bash
+pip install -r requirements-mcp.txt
+npx @modelcontextprotocol/inspector python mcp_server.py
+```
+
+![Calling list_tasks in the MCP Inspector](docs/mcp-inspector.png)
+
 ## Redis
 
 Redis is in the compose file because I'll need it for caching later. For now the app only checks that it answers, at `GET /ready`. If Redis is down, tasks still work.
@@ -224,6 +237,7 @@ task-api/
 ├── auth.py              signup, login, logout and the token check
 ├── database.py          all the SQL
 ├── cache.py             the Redis check
+├── mcp_server.py        lets AI apps use the tasks
 ├── schema.sql           creates the table and the search index
 ├── explain.sql          the index before/after test
 ├── Dockerfile           how the app's image is built

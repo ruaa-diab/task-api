@@ -124,9 +124,13 @@ def read_token(request: Request):
     return token.strip() if scheme.lower() == "bearer" and token.strip() else None
 
 
-@router.get("/protected/profile", tags=["protected"], summary="Your account details")
+@router.get("/protected/profile", response_model=User, tags=["protected"], summary="Your account details")
 def profile(request: Request):
     token = read_token(request)
     if token is None:
         raise AuthFailure(401, "Access token required")
-    return {"message": "Token received, but not checked yet"}
+    try:
+        result = call_supabase(supabase_auth().get_user, token)
+    except AuthError as exc:  # expired, changed, logged out, or never a token at all
+        raise AuthFailure(401, "Invalid or expired token") from exc
+    return to_user(result.user)

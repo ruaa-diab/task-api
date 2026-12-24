@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from supabase import ClientOptions, create_client
 from supabase_auth.errors import AuthError, AuthRetryableError
@@ -85,13 +86,25 @@ def to_user(user):
     return User(id=user.id, email=user.email, created_at=user.created_at.isoformat())
 
 
+class AuthErrorMessage(BaseModel):
+    error: str
+
+
+def errors(**examples):
+    """The error answers shown in /docs, like errors(e401="Access token required")."""
+    return {int(code[1:]): {"model": AuthErrorMessage, "description": text,
+                            "content": {"application/json": {"example": {"error": text}}}}
+            for code, text in examples.items()}
+
+
 # ---------- Endpoints ----------
 
 router = APIRouter()
 
 
 @router.post("/auth/signup", status_code=201, response_model=User, tags=["auth"],
-             summary="Create an account")
+             summary="Create an account",
+             responses=errors(e400="Password should be at least 6 characters.", e409="User already registered"))
 def signup(body: Credentials):
     try:
         result = call_supabase(supabase_auth().sign_up, body.model_dump())
@@ -102,7 +115,8 @@ def signup(body: Credentials):
 
 
 @router.post("/auth/login", response_model=Tokens, tags=["auth"],
-             summary="Log in and get an access token")
+             summary="Log in and get an access token",
+             responses=errors(e400="Invalid password: Field required", e401="Invalid login credentials"))
 def login(body: Credentials):
     try:
         result = call_supabase(supabase_auth().sign_in_with_password, body.model_dump())
@@ -120,12 +134,6 @@ def public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 
-def read_token(request: Request):
-    """Get the token out of "Authorization: Bearer <token>", or None."""
-    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    return token.strip() if scheme.lower() == "bearer" and token.strip() else None
-
-
 # ---------- The guard ----------
 
 @dataclass
@@ -134,11 +142,17 @@ class Session:
     token: str
 
 
-def require_login(request: Request):
+# Reads "Authorization: Bearer <token>" and adds the Authorize button to /docs.
+# auto_error=False gives us None for a missing or badly written header, so we can
+# answer with our own message.
+bearer = HTTPBearer(auto_error=False, description="Paste the access_token from /auth/login")
+
+
+def require_login(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
     """Runs before every protected route. The route only starts if this returns."""
-    token = read_token(request)
-    if token is None:
+    if credentials is None:
         raise AuthFailure(401, "Access token required")
+    token = credentials.credentials
     try:
         result = call_supabase(supabase_auth().get_user, token)
     except AuthError as exc:  # expired, changed, logged out, or never a token at all
@@ -151,17 +165,19 @@ LoggedIn = Annotated[Session, Depends(require_login)]
 
 
 @router.get("/protected/profile", response_model=User, tags=["protected"],
-            summary="Your account details")
+            summary="Your account details", responses=errors(e401="Access token required"))
 def profile(session: LoggedIn):
     return session.user
 
 
-@router.get("/protected/dashboard", tags=["protected"], summary="A second protected page")
+@router.get("/protected/dashboard", tags=["protected"], summary="A second protected page",
+            responses=errors(e401="Access token required"))
 def dashboard(session: LoggedIn):
     return {"message": f"Welcome back, {session.user.email}"}
 
 
-@router.post("/auth/logout", status_code=204, tags=["auth"], summary="Log out")
+@router.post("/auth/logout", status_code=204, tags=["auth"], summary="Log out",
+             responses=errors(e401="Access token required"))
 def logout(session: LoggedIn):
     try:
         # "local" ends this session only. The SDK's default logs you out everywhere.

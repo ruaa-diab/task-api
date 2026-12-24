@@ -17,7 +17,7 @@ app = FastAPI(
     title="Task API",
     version="1.0",
     description="A small to-do list API with full CRUD, stored in a database. "
-    "Tasks survive a server restart.",
+    "Tasks survive a server restart. Accounts and login use Supabase Auth.",
 )
 
 database.init_db()  # creates the table and the example tasks on the first run
@@ -96,7 +96,9 @@ app.include_router(auth.router)
 
 @app.get("/", summary="Describe the API")
 def root():
-    return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks", "/stats", "/reset", "/health", "/ready"]}
+    return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks", "/stats", "/reset", "/health", "/ready",
+                          "/auth/signup", "/auth/login", "/auth/logout", "/public/info",
+                          "/protected/profile", "/protected/dashboard"]}
 
 
 @app.get("/health", summary="Check that the server is alive")

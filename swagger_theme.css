@@ -31,3 +31,5 @@ body { background: #fdf4fb; }
 .swagger-ui section.models { border-color: #e0c3f5; }
 .swagger-ui section.models .model-container { background: #f8eefc; }
 .swagger-ui .opblock .opblock-section-header { background: rgba(255, 255, 255, 0.6); }
+.swagger-ui .btn.authorize { border-color: #c2185b; color: #c2185b; }
+.swagger-ui .btn.authorize svg { fill: #c2185b; }

@@ -1,0 +1,49 @@
+# Starts the whole stack from a fresh clone and checks that tasks survive
+# throwing away the containers.
+name: Stack
+
+on: [push]
+
+permissions:
+  contents: read
+
+jobs:
+  persistence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start everything
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+          curl -s --retry 30 --retry-all-errors --retry-delay 1 --fail localhost:8000/ready
+
+      - name: Create, update and delete tasks
+        run: |
+          for title in "Buy milk" "Water the plants" "Delete me"; do
+            curl -s --fail -X POST localhost:8000/tasks -H "Content-Type: application/json" -d "{\"title\":\"$title\"}"; echo
+          done
+          curl -s --fail -X PUT localhost:8000/tasks/4 -H "Content-Type: application/json" -d '{"done":true}'; echo
+          curl -s --fail -X DELETE localhost:8000/tasks/6
+          curl -s --fail localhost:8000/tasks | tee before.json
+
+      - name: Remove the containers and start new ones
+        run: |
+          docker compose down
+          docker compose ps -a
+          docker compose up -d
+          curl -s --retry 30 --retry-all-errors --retry-delay 1 --fail localhost:8000/ready
+
+      - name: The same tasks must still be there
+        run: |
+          curl -s --fail localhost:8000/tasks | tee after.json
+          diff before.json after.json
+          grep -q '"id":4,"title":"Buy milk","done":true' after.json
+
+      - name: Search with and without the index
+        run: docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB' < explain.sql
+
+      - name: Logs if something failed
+        if: failure()
+        run: docker compose logs
